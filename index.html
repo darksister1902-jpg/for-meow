@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coded Lily Bouquet — Meow</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #07080a;
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #e5e7eb;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    .tag {
+      position: fixed;
+      bottom: 16px;
+      right: 20px;
+      font-size: 13px;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div class="tag">Meow 🌸</div>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+
+    let w, h, dpr;
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const palettes = [
+      ["#ff5e7e", "#ff9ebb", "#ffd166"],
+      ["#c77dff", "#f3c4fb", "#ffe066"],
+      ["#ff7b54", "#ffb26b", "#fff3b0"],
+      ["#ff4d6d", "#ffccd5", "#ffd166"],
+      ["#9b5de5", "#f15bb5", "#fee440"],
+      ["#f72585", "#b5179e", "#ffd166"]
+    ];
+
+    function buildBouquet() {
+      const baseX = w * 0.5;
+      const baseY = h * 0.86;
+      const scale = Math.min(w, h) / 720;
+
+      const blooms = [
+        { tx: -95, ty: -230, angle: -0.35, size: 68, delay: 0.15, pal: 1 },
+        { tx: 95,  ty: -225, angle: 0.34,  size: 66, delay: 0.25, pal: 0 },
+        { tx: -55, ty: -315, angle: -0.18, size: 74, delay: 0.35, pal: 2 },
+        { tx: 60,  ty: -310, angle: 0.20,  size: 72, delay: 0.45, pal: 3 },
+        { tx: 0,   ty: -380, angle: 0.0,   size: 80, delay: 0.55, pal: 4 },
+        { tx: -120,ty: -155, angle: -0.52, size: 56, delay: 0.20, pal: 5 },
+        { tx: 120, ty: -150, angle: 0.50,  size: 56, delay: 0.30, pal: 2 }
+      ];
+
+      const particles = [];
+
+      // Stems & leaves
+      blooms.forEach((b, idx) => {
+        const endX = baseX + b.tx * scale;
+        const endY = baseY + b.ty * scale;
+        const ctrlX = baseX + b.tx * 0.35 * scale;
+        const ctrlY = baseY + b.ty * 0.55 * scale;
+
+        const stemSteps = 70;
+        for (let i = 0; i <= stemSteps; i++) {
+          const t = i / stemSteps;
+          const x = (1 - t) * (1 - t) * baseX + 2 * (1 - t) * t * ctrlX + t * t * endX;
+          const y = (1 - t) * (1 - t) * baseY + 2 * (1 - t) * t * ctrlY + t * t * endY;
+          particles.push({
+            x, y,
+            ox: x, oy: y,
+            color: i % 3 === 0 ? "#52b788" : "#2d6a4f",
+            size: 2.2 * scale,
+            appear: t * 0.45,
+            glyph: i % 4 === 0 ? "+" : ".",
+            phase: idx + i * 0.1
+          });
+        }
+
+        // Leaves along stem
+        for (let l = 0; l < 2; l++) {
+          const lt = 0.35 + l * 0.25;
+          const lx = (1 - lt) * (1 - lt) * baseX + 2 * (1 - lt) * lt * ctrlX + lt * lt * endX;
+          const ly = (1 - lt) * (1 - lt) * baseY + 2 * (1 - lt) * lt * ctrlY + lt * lt * endY;
+          const dir = (l + idx) % 2 === 0 ? -1 : 1;
+
+          for (let p = 0; p < 28; p++) {
+            const u = p / 28;
+            const spread = Math.sin(u * Math.PI) * 34 * scale * dir;
+            const px = lx + u * 55 * scale * dir;
+            const py = ly - u * 26 * scale - spread * 0.45;
+            particles.push({
+              x: px, y: py,
+              ox: px, oy: py,
+              color: u > 0.7 ? "#74c69d" : "#40916c",
+              size: 2 * scale,
+              appear: 0.25 + u * 0.25,
+              glyph: "×",
+              phase: p * 0.2 + idx
+            });
+          }
+        }
+
+        // Lily petals (6 petals per flower)
+        const pal = palettes[b.pal];
+        const petals = 6;
+        for (let pt = 0; pt < petals; pt++) {
+          const baseAngle = b.angle + (pt / petals) * Math.PI * 2;
+          const ptsInPetal = 42;
+          for (let k = 0; k < ptsInPetal; k++) {
+            const rNorm = k / ptsInPetal;
+            const widthProfile = Math.sin(rNorm * Math.PI) * 0.42;
+            const theta = baseAngle + Math.sin(rNorm * Math.PI * 1.3) * widthProfile;
+            const radius = rNorm * b.size * scale;
+
+            const px = endX + Math.cos(theta) * radius;
+            const py = endY + Math.sin(theta) * radius * 0.78 - rNorm * 10 * scale;
+
+            const col = rNorm < 0.22 ? pal[2] : (rNorm < 0.65 ? pal[0] : pal[1]);
+            particles.push({
+              x: px, y: py,
+              ox: px, oy: py,
+              color: col,
+              size: (1.8 + rNorm * 1.4) * scale,
+              appear: b.delay + rNorm * 0.35,
+              glyph: (pt + k) % 3 === 0 ? "*" : (k % 2 === 0 ? "+" : "."),
+              phase: pt * 1.1 + k * 0.15
+            });
+          }
+        }
+      });
+
+      return particles;
+    }
+
+    let particles = buildBouquet();
+    window.addEventListener("resize", () => {
+      particles = buildBouquet();
+    });
+
+    const startTime = performance.now();
+    function render(now) {
+      const elapsed = ((now - startTime) / 1000) % 7.5;
+      const progress = Math.min(elapsed / 3.2, 1.35);
+
+      ctx.fillStyle = "rgba(7, 8, 10, 0.28)";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (progress < p.appear) continue;
+
+        const sway = Math.sin(now * 0.002 + p.phase) * 1.6;
+        const lift = Math.cos(now * 0.0017 + p.phase) * 1.2;
+
+        ctx.fillStyle = p.color;
+        ctx.font = `${Math.max(8, Math.round(p.size * 4.2))}px monospace`;
+        ctx.fillText(p.glyph, p.ox + sway, p.oy + lift);
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
